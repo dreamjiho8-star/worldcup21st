@@ -3,34 +3,30 @@
  * 시즌(토너먼트) 시뮬레이션 — 전력 계산 · 난수 매치 · 이벤트 · 순위 · 시상
  * =============================================================================
  *  외부 노출: window.Season
- *  의존: (없음 — squad/manager 는 인자로 받음)
+ *  감독 효과는 국가 버프가 아니라 "전술 특성(trait)" 으로 적용 (data/managers.js)
  * ========================================================================== */
 
 window.Season = (function () {
   "use strict";
 
   /* ====================================================================
-   * 시뮬레이션 핵심 튜닝 상수 (한곳에서 밸런싱)
+   * 시뮬레이션 핵심 튜닝 상수
    * ================================================================== */
   const SEASON_CONFIG = {
-    /* 감독 버프/디버프 */
-    MANAGER_BUFF: 1,          // 소속 국가 선수 OVR +n  (내 스쿼드에 반영)
-    MANAGER_DEBUFF: 1,        // 라이벌 국가 선수 OVR -n (해당 라이벌 팀 레이팅에 반영)
-
     /* 라이벌 팀 구성 — 내 팀 포함 총 16팀 → 16강 토너먼트 */
     RIVAL_TEAM_COUNT: 15,
-    RIVAL_JITTER: 2,          // 라이벌 레이팅 ± 난수 흔들림
+    RIVAL_JITTER: 2,
 
     /* 토너먼트 단계 */
-    GROUP_ROUNDS: 6,          // 조별리그(시드 결정) 라운드 수
+    GROUP_ROUNDS: 6,
     KNOCKOUT_STAGES: ["16강", "8강", "4강", "결승"],
 
     /* 경기 승패 판정 */
-    MATCH_NOISE: 3.5,         // 경기당 난수 진폭(±) — 클수록 이변↑
-    DRAW_BAND: 1.2,           // 조별리그 무승부 판정 폭 (|전력차| < 이 값이면 무)
-    PK_BAND: 1.4,             // 녹아웃 승부차기 판정 폭
+    MATCH_NOISE: 3.5,
+    DRAW_BAND: 1.2,
+    PK_BAND: 1.4,
 
-    /* 이벤트 — 부상 */
+    /* 이벤트 — 부상 (감독 특성으로 가감) */
     INJURY_CHANCE_PER_ROUND: 0.18,
     INJURY_OUT_MIN: 1,
     INJURY_OUT_MAX: 3,
@@ -39,8 +35,8 @@ window.Season = (function () {
 
     /* 이벤트 — 라이벌 폼 */
     RIVAL_FORM_CHANCE: 0.5,
-    RIVAL_FORM_SURGE: 2,             // "상승세" 전력 보정
-    RIVAL_FORM_CHASE_FACTOR: 0.3,    // "추격 기세" = (내 팀과의 순위차) × factor
+    RIVAL_FORM_SURGE: 2,
+    RIVAL_FORM_CHASE_FACTOR: 0.3,
   };
 
   /* ----------------------------------------------------------- RNG 유틸 */
@@ -56,7 +52,6 @@ window.Season = (function () {
     }
     return a;
   }
-  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
   /* ====================================================================
    * 라이벌 풀 — 역대 강팀 기반 템플릿 (여기서 무작위 샘플)
@@ -85,13 +80,30 @@ window.Season = (function () {
   ];
 
   /* ====================================================================
-   * 전력 계산
+   * 감독 특성 → 정규화된 효과 객체
    * ================================================================== */
+  function managerEffect(manager) {
+    const t = (manager && manager.trait) || {};
+    return {
+      ovrAll: t.ovrAll || 0,
+      ovrPos: t.ovrPos || null,
+      koBonus: t.koBonus || 0,
+      injuryMult: (t.injuryMult != null) ? t.injuryMult : 1,
+      subFloor: t.subFloor || 0,
+      momentum: t.momentum || 0,
+      rivalFormMult: (t.rivalFormMult != null) ? t.rivalFormMult : 1,
+      clutch: !!t.clutch,
+      clutchBand: t.clutchBand || 2.5,
+    };
+  }
+
+  /* 감독 특성을 반영한 선수 유효 OVR (정적 보정: 전체/포지션) */
   function effectiveOvr(player, manager) {
     let ovr = player.ovr;
-    if (manager) {
-      if (player.teamCode === manager.nationCode) ovr += SEASON_CONFIG.MANAGER_BUFF;
-      if (player.teamCode === manager.rivalCode) ovr -= SEASON_CONFIG.MANAGER_DEBUFF;
+    const t = manager && manager.trait;
+    if (t) {
+      if (t.ovrAll) ovr += t.ovrAll;
+      if (t.ovrPos && t.ovrPos[player.position]) ovr += t.ovrPos[player.position];
     }
     return ovr;
   }
@@ -102,31 +114,27 @@ window.Season = (function () {
     return Math.round((sum / squad.length) * 10) / 10;
   }
 
-  /* 현재 유효 전력 (라이벌 폼 보정 포함) */
-  function getEff(team) { return team.rating + (team.form || 0); }
+  /* 현재 유효 전력 = 기본 레이팅 + 폼 + 단계 보너스(녹아웃) */
+  function getEff(team) { return team.rating + (team.form || 0) + (team.stageBonus || 0); }
 
   /* ====================================================================
-   * 라이벌 생성 — 감독 디버프(라이벌 국가)를 레이팅에 반영
+   * 라이벌 생성
    * ================================================================== */
-  function buildRivals(manager) {
+  function buildRivals() {
     const C = SEASON_CONFIG;
     const chosen = shuffle(RIVAL_POOL).slice(0, C.RIVAL_TEAM_COUNT);
     return chosen.map(function (r, i) {
-      let rating = r.rating + rndInt(-C.RIVAL_JITTER, C.RIVAL_JITTER);
-      if (manager && r.code === manager.rivalCode) rating -= C.MANAGER_DEBUFF;
+      const rating = r.rating + rndInt(-C.RIVAL_JITTER, C.RIVAL_JITTER);
       return {
         id: "rival-" + i, name: r.name, flag: r.flag, code: r.code,
-        rating: rating, isMe: false, form: 0,
+        rating: rating, isMe: false, form: 0, stageBonus: 0,
         P: 0, W: 0, D: 0, L: 0, pts: 0,
       };
     });
   }
 
   /* ====================================================================
-   * 1경기 시뮬레이션
-   *   knockout=false → 무승부 허용(조별리그)
-   *   knockout=true  → 무승부 시 PK
-   *   반환: { a, b, aGoals, bGoals, winner:'A'|'B'|'D', pk:bool }
+   * 1경기 시뮬레이션 — 반환 { aGoals, bGoals, winner, pk, d }
    * ================================================================== */
   function makeScore(diff, drawn) {
     if (drawn) { const g = rndInt(0, 2); return [g, g]; }
@@ -142,12 +150,8 @@ window.Season = (function () {
     const d = effA - effB;
 
     let winner, pk = false, drawn = false;
-    if (!knockout && Math.abs(d) < C.DRAW_BAND) {
-      winner = "D"; drawn = true;
-    } else {
-      winner = d >= 0 ? "A" : "B";
-      if (knockout && Math.abs(d) < C.PK_BAND) pk = true;
-    }
+    if (!knockout && Math.abs(d) < C.DRAW_BAND) { winner = "D"; drawn = true; }
+    else { winner = d >= 0 ? "A" : "B"; if (knockout && Math.abs(d) < C.PK_BAND) pk = true; }
 
     let aGoals, bGoals;
     if (drawn) { const s = makeScore(0, true); aGoals = s[0]; bGoals = s[1]; }
@@ -155,17 +159,16 @@ window.Season = (function () {
       const s = makeScore(d, false);
       if (winner === "A") { aGoals = s[0]; bGoals = s[1]; }
       else { aGoals = s[1]; bGoals = s[0]; }
-      if (pk) { bGoals = aGoals; } // 정규시간 무승부 후 PK
+      if (pk) { bGoals = aGoals; }
     }
-    return { aGoals: aGoals, bGoals: bGoals, winner: winner, pk: pk };
+    return { aGoals: aGoals, bGoals: bGoals, winner: winner, pk: pk, d: d };
   }
 
   /* ====================================================================
-   * 이벤트 — 부상/복귀 (내 스쿼드)
+   * 이벤트 — 부상/복귀 (감독 특성 eff 반영)
    * ================================================================== */
-  function rollInjuryEvents(my, roundLabel, log) {
+  function rollInjuryEvents(my, eff, roundLabel, log) {
     const C = SEASON_CONFIG;
-    // 복귀 처리
     my.players.forEach(function (p) {
       if (p.injuredOut > 0) {
         p.injuredOut -= 1;
@@ -173,17 +176,16 @@ window.Season = (function () {
           p.curOvr = p.effOvr;
           const subName = p.subName; p.subName = null;
           log.push({ stage: roundLabel, type: "recover",
-            text: "🟢 복귀 — " + p.name + " 부상에서 돌아옴 (대체 " + subName + " → 주전 복귀)" });
+            text: "🟢 복귀 — " + p.name + " 부상에서 돌아옴 (" + subName + " → 주전 복귀)" });
         }
       }
     });
-    // 신규 부상
-    if (chance(C.INJURY_CHANCE_PER_ROUND)) {
+    if (chance(C.INJURY_CHANCE_PER_ROUND * eff.injuryMult)) {
       const healthy = my.players.filter(function (p) { return p.injuredOut === 0; });
       if (healthy.length) {
         const victim = pick(healthy);
         const out = rndInt(C.INJURY_OUT_MIN, C.INJURY_OUT_MAX);
-        const subOvr = rndInt(C.SUB_OVR_MIN, C.SUB_OVR_MAX);
+        const subOvr = rndInt(Math.max(C.SUB_OVR_MIN, eff.subFloor), C.SUB_OVR_MAX);
         victim.injuredOut = out;
         victim.subName = "대체 선수(OVR " + subOvr + ")";
         victim.curOvr = subOvr;
@@ -199,27 +201,28 @@ window.Season = (function () {
     my.rating = Math.round((sum / my.players.length) * 10) / 10;
   }
 
-  /* 이벤트 — 라이벌 폼 (매 라운드 transient) */
-  function rollRivalForm(rivals, myRank, log, roundLabel) {
+  /* 이벤트 — 라이벌 폼 (rivalFormMult 로 억제 가능) */
+  function rollRivalForm(rivals, myRank, log, roundLabel, formMult) {
     const C = SEASON_CONFIG;
     rivals.forEach(function (r) { r.form = 0; });
     if (!chance(C.RIVAL_FORM_CHANCE)) return;
     const r = pick(rivals);
     if (chance(0.5)) {
-      r.form = C.RIVAL_FORM_SURGE;
-      log.push({ stage: roundLabel, type: "rival",
-        text: "📈 라이벌 폼 — " + r.name + " 상승세 (전력 +" + C.RIVAL_FORM_SURGE + ")" });
+      const v = Math.round(C.RIVAL_FORM_SURGE * formMult * 10) / 10;
+      r.form = v;
+      if (v > 0) log.push({ stage: roundLabel, type: "rival",
+        text: "📈 라이벌 폼 — " + r.name + " 상승세 (전력 +" + v + ")" });
     } else {
       const gap = Math.max(0, (r._rank || 99) - (myRank || 1));
-      const boost = Math.round(gap * C.RIVAL_FORM_CHASE_FACTOR * 10) / 10;
-      r.form = boost;
-      log.push({ stage: roundLabel, type: "rival",
-        text: "🔥 라이벌 폼 — " + r.name + " 추격 기세 (순위차 보정 +" + boost + ")" });
+      const v = Math.round(gap * C.RIVAL_FORM_CHASE_FACTOR * formMult * 10) / 10;
+      r.form = v;
+      if (v > 0) log.push({ stage: roundLabel, type: "rival",
+        text: "🔥 라이벌 폼 — " + r.name + " 추격 기세 (전력 +" + v + ")" });
     }
   }
 
   /* ====================================================================
-   * 조별리그(시드 결정) — 6라운드 스위스, 라운드별 내 팀 순위/승점 추적
+   * 조별리그(시드 결정)
    * ================================================================== */
   function rankTeams(teams) {
     const sorted = teams.slice().sort(function (a, b) {
@@ -237,17 +240,19 @@ window.Season = (function () {
     else { b.W++; a.L++; b.pts += 3; }
   }
 
-  function runGroupStage(teams, my, log) {
+  function runGroupStage(teams, my, log, eff) {
     const C = SEASON_CONFIG;
     const myRounds = [];
     for (let r = 1; r <= C.GROUP_ROUNDS; r++) {
       const label = "조별 " + r + "R";
-      // 라운드 이벤트
-      rollInjuryEvents(my, label, log);
+      rollInjuryEvents(my, eff, label, log);
+      if (eff.momentum) {
+        my.form = Math.round((my.form + eff.momentum) * 10) / 10;
+        if (r === 1) log.push({ stage: label, type: "manager", text: "🔋 정신력 — 라운드마다 팀 폼이 차오릅니다." });
+      }
       rankTeams(teams);
-      rollRivalForm(teams.filter(function (t) { return !t.isMe; }), my._rank, log, label);
+      rollRivalForm(teams.filter(function (t) { return !t.isMe; }), my._rank, log, label, eff.rivalFormMult);
 
-      // 페어링(무작위) 후 경기
       const order = shuffle(teams);
       let myMatch = null;
       for (let i = 0; i < order.length; i += 2) {
@@ -264,11 +269,8 @@ window.Season = (function () {
         }
       }
       rankTeams(teams);
-      myRounds.push({
-        round: r, opp: myMatch.opp, oppFlag: myMatch.oppFlag,
-        score: myMatch.score, result: myMatch.result,
-        rank: my._rank, pts: my.pts,
-      });
+      myRounds.push({ round: r, opp: myMatch.opp, oppFlag: myMatch.oppFlag,
+        score: myMatch.score, result: myMatch.result, rank: my._rank, pts: my.pts });
     }
     const finalStandings = rankTeams(teams).map(function (t) {
       return { rank: t._rank, name: t.name, flag: t.flag, isMe: !!t.isMe,
@@ -278,20 +280,24 @@ window.Season = (function () {
   }
 
   /* ====================================================================
-   * 녹아웃 — 시드 기반 재배치(최상위 vs 최하위), 내 팀 경로 추적
+   * 녹아웃 — 시드 재배치 + 감독 특성(koBonus/clutch/momentum) 반영
    * ================================================================== */
-  function runKnockout(seeded, my, log) {
+  function runKnockout(seeded, my, log, eff) {
     const stages = SEASON_CONFIG.KNOCKOUT_STAGES;
-    let remaining = seeded.slice();      // 이미 시드순 정렬
+    let remaining = seeded.slice();
     remaining.forEach(function (t, i) { t.seed = i; });
 
+    my.stageBonus = eff.koBonus;   // 녹아웃 내내 적용
+    if (eff.koBonus) log.push({ stage: stages[0], type: "manager", text: "🏆 빅매치 — 토너먼트 전력 +" + eff.koBonus });
+
     const myPath = [];
-    let myAlive = true, myPlacement = null, champion = null;
+    let myPlacement = null, champion = null;
 
     for (let s = 0; s < stages.length; s++) {
       const label = stages[s];
-      rollInjuryEvents(my, label, log);
-      rollRivalForm(remaining.filter(function (t) { return !t.isMe; }), my.seed + 1, log, label);
+      rollInjuryEvents(my, eff, label, log);
+      if (eff.momentum) my.form = Math.round((my.form + eff.momentum) * 10) / 10;
+      rollRivalForm(remaining.filter(function (t) { return !t.isMe; }), my.seed + 1, log, label, eff.rivalFormMult);
 
       remaining.sort(function (a, b) { return a.seed - b.seed; });
       const n = remaining.length;
@@ -299,30 +305,37 @@ window.Season = (function () {
       for (let i = 0; i < n / 2; i++) {
         const a = remaining[i], b = remaining[n - 1 - i];
         const res = simulateMatch(a, b, true);
-        const winnerTeam = (res.winner === "A") ? a : b;
-        const loserTeam = (winnerTeam === a) ? b : a;
+        let winnerTeam = (res.winner === "A") ? a : b;
+        const isMyMatch = a.isMe || b.isMe;
+
+        // 승부사: 박빙 패배를 승리로 전환
+        let clutchSave = false;
+        if (isMyMatch && eff.clutch && !winnerTeam.isMe && Math.abs(res.d) < eff.clutchBand) {
+          winnerTeam = a.isMe ? a : b;
+          res.pk = true;
+          if (a.isMe) res.aGoals = res.bGoals; else res.bGoals = res.aGoals;
+          clutchSave = true;
+        }
         winners.push(winnerTeam);
 
-        if (a.isMe || b.isMe) {
+        if (isMyMatch) {
           const opp = a.isMe ? b : a;
           const mineGoals = a.isMe ? res.aGoals : res.bGoals;
           const oppGoals = a.isMe ? res.bGoals : res.aGoals;
           const advanced = winnerTeam.isMe;
           accrueContribution(my, advanced ? "W" : "L");
-          myPath.push({
-            stage: label, opp: opp.name, oppFlag: opp.flag,
-            score: mineGoals + ":" + oppGoals + (res.pk ? " (PK)" : ""),
-            advanced: advanced,
-          });
-          if (!advanced) { myAlive = false; myPlacement = label; }
+          if (clutchSave) log.push({ stage: label, type: "manager", text: "⚡ 승부사 — " + opp.name + "전 박빙 승부를 승리로!" });
+          myPath.push({ stage: label, opp: opp.name, oppFlag: opp.flag,
+            score: mineGoals + ":" + oppGoals + (res.pk ? " (PK)" : ""), advanced: advanced });
+          if (!advanced) myPlacement = label;
         }
       }
       remaining = winners;
       if (label === "결승") champion = winners[0];
     }
 
-    if (myPlacement === null) myPlacement = "우승";          // 끝까지 생존
-    else if (myPlacement === "결승") myPlacement = "준우승";   // 결승서 패
+    if (myPlacement === null) myPlacement = "우승";
+    else if (myPlacement === "결승") myPlacement = "준우승";
 
     return { myPath: myPath, placement: myPlacement, champion: champion };
   }
@@ -360,39 +373,37 @@ window.Season = (function () {
    * ================================================================== */
   function simulateSeason(squad, manager) {
     const log = [];
+    const eff = managerEffect(manager);
 
-    // 내 팀 — 시뮬레이션용 작업 복사본
     const myPlayers = squad.map(function (p) {
-      const eff = effectiveOvr(p, manager);
+      const e = effectiveOvr(p, manager);
       return {
         name: p.name, position: p.position, team: p.team, year: p.year,
         flag: p.flag, teamCode: p.teamCode,
-        effOvr: eff, curOvr: eff,
+        effOvr: e, curOvr: e,
         injuredOut: 0, subName: null,
         contribSum: 0, matches: 0,
       };
     });
     const myTeam = {
       id: "me", name: "MY DREAM XI", flag: "⭐", code: "ME", isMe: true,
-      form: 0, players: myPlayers,
+      form: 0, stageBonus: 0, players: myPlayers,
       P: 0, W: 0, D: 0, L: 0, pts: 0,
     };
     recomputeMyRating(myTeam);
     const baseRating = myTeam.rating;
 
-    const rivals = buildRivals(manager);
+    const rivals = buildRivals();
     const teams = [myTeam].concat(rivals);
 
-    // 1) 조별리그(시드)
-    const group = runGroupStage(teams, myTeam, log);
+    const group = runGroupStage(teams, myTeam, log, eff);
 
-    // 2) 녹아웃 — 조별 최종순위를 시드로
+    myTeam.form = 0;  // 녹아웃 진입 시 폼 리셋(모멘텀은 녹아웃에서 다시 누적)
     const seeded = group.finalStandings.map(function (s) {
       return teams.find(function (t) { return t.name === s.name && t.flag === s.flag; });
     });
-    const ko = runKnockout(seeded, myTeam, log);
+    const ko = runKnockout(seeded, myTeam, log, eff);
 
-    // 3) 시상
     const awards = buildAwards(myTeam, ko.placement);
 
     return {
@@ -412,6 +423,7 @@ window.Season = (function () {
   return {
     CONFIG: SEASON_CONFIG,
     RIVAL_POOL: RIVAL_POOL,
+    managerEffect: managerEffect,
     effectiveOvr: effectiveOvr,
     teamRating: teamRating,
     buildRivals: buildRivals,

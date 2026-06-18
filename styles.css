@@ -249,7 +249,8 @@ body {
 .manager-emoji { font-size: 2.4rem; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.4)); }
 .manager-name { font-family: var(--font-display); font-size: 1.2rem; font-weight: 900; margin: 0; }
 .manager-style { color: var(--text-dim); font-size: 0.83rem; }
-.manager-effects { display: flex; flex-direction: column; gap: 7px; margin: 15px 0; }
+.manager-desc { color: var(--text-dim); font-size: 0.84rem; margin: 12px 0 0; }
+.manager-effects { display: flex; flex-direction: column; gap: 7px; margin: 12px 0 4px; }
 .effect-row { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; padding: 7px 11px; border-radius: 9px; background: rgba(0, 0, 0, 0.22); }
 .effect-buff { color: var(--grass-bright); border-left: 3px solid var(--grass); }
 .effect-debuff { color: var(--loss); border-left: 3px solid var(--danger); }

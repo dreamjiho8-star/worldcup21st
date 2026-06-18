@@ -107,10 +107,19 @@ window.Draft = (function () {
     return filledCount() >= DRAFT_CONFIG.SQUAD_SIZE;
   }
 
-  // 해당 포지션 카테고리에 빈 슬롯이 남아 있으면 영입 가능
+  // 이미 로스터에 같은 이름의 선수가 있는지 (동일 선수 중복 영입 차단)
+  function isPlayerDrafted(name) {
+    return ["GK", "DF", "MF", "FW"].some(function (pos) {
+      return state.roster[pos].some(function (p) { return p.name === name; });
+    });
+  }
+
+  // 영입 가능 조건: ① 포지션 정원이 남아 있고 ② 같은 선수를 아직 안 뽑았을 때
   function canPick(player) {
     const slot = DRAFT_CONFIG.POSITION_SLOTS[player.position];
-    return state.roster[player.position].length < slot.cap;
+    if (state.roster[player.position].length >= slot.cap) return false;
+    if (isPlayerDrafted(player.name)) return false;
+    return true;
   }
 
   // 현재 팀에서 선수 1명 영입 → 로스터에 추가. 성공 시 확장 선수 반환.
@@ -165,6 +174,7 @@ window.Draft = (function () {
     drawTeam: drawTeam,
     reroll: reroll,
     canPick: canPick,
+    isPlayerDrafted: isPlayerDrafted,
     pickPlayer: pickPlayer,
     advance: advance,
     isComplete: isComplete,

@@ -147,7 +147,8 @@
         btn.addEventListener("click", function () { handlePick(p); });
         wrap.appendChild(btn);
       } else {
-        wrap.appendChild(el("div", "fcard-locked", "🔒 선점 완료"));
+        const label = Draft.isPlayerDrafted(p.name) ? "🔒 이미 영입함" : "🔒 선점 완료";
+        wrap.appendChild(el("div", "fcard-locked", label));
       }
       grid.appendChild(wrap);
     });
@@ -226,10 +227,11 @@
       card.appendChild(el("div", "manager-card-head",
         '<span class="manager-emoji">' + m.emoji + "</span>" +
         '<div><p class="manager-name">' + esc(m.name) + "</p>" +
-        '<span class="manager-style">' + esc(m.style) + "</span></div>"));
-      card.appendChild(el("div", "manager-effects",
-        '<div class="effect-row effect-buff">▲ ' + esc(m.buff) + "</div>" +
-        '<div class="effect-row effect-debuff">▼ ' + esc(m.debuff) + "</div>"));
+        '<span class="manager-style">' + esc(m.title) + "</span></div>"));
+      card.appendChild(el("p", "manager-desc", esc(m.desc)));
+      const fx = el("div", "manager-effects");
+      m.effects.forEach(function (e) { fx.appendChild(el("div", "effect-row effect-buff", "▲ " + esc(e))); });
+      card.appendChild(fx);
       const btn = el("button", "btn btn--gold btn--block", "감독으로 임명 ▸");
       btn.addEventListener("click", function () { appointManager(m); });
       card.appendChild(btn);
@@ -434,7 +436,7 @@
     lines.push("⚽ PERFECT SQUAD — World Cup Draft");
     lines.push("최종 성적: " + r.placement + (r.placement === "우승" ? " 🏆" : ""));
     lines.push("TEAM RATING: " + r.finalRating);
-    if (r.manager) lines.push("감독: " + r.manager.name + " (" + r.manager.buff + ")");
+    if (r.manager) lines.push("감독: " + r.manager.name + " (" + r.manager.title + ")");
     if (r.champion) lines.push("우승팀: " + (r.champion.isMe ? "MY DREAM XI ⭐" : r.champion.name));
     lines.push("─ 토너먼트 경로 ─");
     const last = r.groupStage.myRounds[r.groupStage.myRounds.length - 1];
@@ -625,6 +627,12 @@
    * 패치 내역
    * =================================================================== */
   const PATCH_NOTES = [
+    { ver: "v0.5", title: "드래프트/감독 룰 개선", items: [
+      "동일 선수 중복 영입 차단 — 이미 영입한 선수는 다른 조합에서도 '이미 영입함'으로 비활성화.",
+      "드래프트 풀을 각 대회 8강 이상 진출팀(48팀)으로 제한.",
+      "통합 리롤을 게임 전체 3회 누적으로 변경 (남은 횟수 버튼 표시).",
+      "감독 시스템을 국가 버프 → 전술 특성으로 재설계: 토탈/공격/수비/중원/빅매치/체력관리/승부사/정신력.",
+    ] },
     { ver: "v0.4", title: "전 대회 출전국 데이터", items: [
       "2002·2006·2010·2014·2018·2022 월드컵 출전국 전체 수록 — 총 192팀, 2,112명.",
       "드래프트 휠 추첨 풀이 대폭 확장돼 조합 다양성·재플레이성 상승.",
@@ -686,7 +694,7 @@
     bindGlobalNav();
     renderPatchNotes();
     showScreen("home");
-    console.log("PERFECT SQUAD v0.4 — 팀 " + window.TEAMS.length + "개 / 감독 " + window.MANAGERS.length + "명 / 라이벌 풀 " + window.Season.RIVAL_POOL.length + "개");
+    console.log("PERFECT SQUAD v0.5 — 팀 " + window.TEAMS.length + "개 / 감독 " + window.MANAGERS.length + "명 / 라이벌 풀 " + window.Season.RIVAL_POOL.length + "개");
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
