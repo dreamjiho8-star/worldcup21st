@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERFECT SQUAD — World Cup Draft</title>
+  <meta name="description" content="역대 월드컵 전설들로 나만의 드림 11을 구성하라 — 월드컵 드래프트 시뮬레이션" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 스타디움 배경 레이어 -->
+  <div class="stadium-bg" aria-hidden="true">
+    <div class="stadium-glow"></div>
+    <div class="stadium-pitch"></div>
+  </div>
+
+  <header class="app-header">
+    <div class="brand" data-nav="home" role="button" tabindex="0">
+      <span class="brand-trophy">🏆</span>
+      <span class="brand-text">PERFECT&nbsp;SQUAD</span>
+    </div>
+    <nav class="header-nav">
+      <button class="ghost-btn" data-nav="hall">🏛️ 명예의 전당</button>
+      <button class="ghost-btn" data-nav="patch">📜 패치</button>
+    </nav>
+  </header>
+
+  <main id="app">
+
+    <!-- ====================================================== 1) 홈 화면 -->
+    <section class="screen screen--home is-active" data-screen="home">
+      <div class="home-hero">
+        <div class="home-badge">⚽ WORLD CUP LEGENDS DRAFT</div>
+        <div class="home-trophy">🏆</div>
+        <h1 class="home-title">PERFECT&nbsp;SQUAD</h1>
+        <div class="home-subtitle">— WORLD&nbsp;CUP&nbsp;DRAFT&nbsp;SIMULATION —</div>
+        <p class="home-tagline">역대 월드컵 전설들로 나만의 <b>드림&nbsp;11</b>을 구성하라</p>
+
+        <div class="home-actions">
+          <button class="btn btn--primary btn--xl" data-nav="draft">🎮 드래프트 시작</button>
+          <button class="btn btn--ghost" data-nav="hall">🏛️ 명예의 전당</button>
+          <button class="btn btn--ghost" data-nav="patch">📜 패치 내역</button>
+        </div>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature-card">
+          <div class="feature-icon">🕵️</div>
+          <h3>히든 OVR 드래프트</h3>
+          <p>드래프트 중엔 능력치가 <b>??? 비공개</b>. 이름값과 직감으로 영입하라.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon">🚑</div>
+          <h3>돌발 부상 시스템</h3>
+          <p>시즌 중 무작위 선수가 이탈. 대체 선수의 폼이 운명을 가른다.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon">📈</div>
+          <h3>라이벌 전력 롤링</h3>
+          <p>라이벌은 매 라운드 상승세·추격 기세로 전력이 출렁인다.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon">🎩</div>
+          <h3>감독(명장) 시스템</h3>
+          <p>명장을 선임해 우리 팀엔 버프, 라이벌에겐 디버프를 건다.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================== 2) 드래프트 단계 -->
+    <section class="screen screen--draft" data-screen="draft">
+      <div class="stage-head">
+        <div>
+          <span class="stage-kicker">STEP 1 / 3</span>
+          <h2 class="stage-title">DRAFT</h2>
+        </div>
+        <div class="draft-progress">
+          <div class="draft-progress-top">
+            <span class="draft-progress-label">DRAFT PICK</span>
+            <span class="draft-progress-count"><b id="draftPickNum">1</b> / 11</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="draftProgressFill"></div></div>
+        </div>
+      </div>
+
+      <div class="draft-layout">
+        <div class="draft-main">
+          <div class="wheel-card">
+            <div class="wheel-card-head">
+              <span class="pill pill--live"><span class="live-dot"></span>LIVE DRAFT WHEEL</span>
+              <button class="btn btn--gold btn--sm" id="rerollBtn" title="국가+연도 조합을 새로 뽑습니다 (픽당 1회)">🎲 통합 리롤</button>
+            </div>
+            <div class="wheel-display" id="wheelDisplay">
+              <div class="wheel-flag" id="wheelFlag">🏳️</div>
+              <div class="wheel-combo">
+                <span class="wheel-country" id="wheelCountry">국가</span>
+                <span class="wheel-year" id="wheelYear">연도</span>
+              </div>
+              <div class="wheel-result" id="wheelResult">—</div>
+            </div>
+          </div>
+
+          <div class="candidate-head">
+            <h3>주전 후보 <span class="muted">· 빈 포지션만 협상 가능</span></h3>
+          </div>
+          <div class="candidate-grid" id="candidateGrid"></div>
+        </div>
+
+        <aside class="roster-panel">
+          <h3 class="roster-title">스쿼드 로스터 <span class="roster-mini" id="rosterMini">0/11</span></h3>
+          <div class="roster-slots" id="rosterSlots"></div>
+          <button class="btn btn--primary btn--block" id="toManagerBtn" disabled>감독 선임 단계로 ▸</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================================== 3) 감독(명장) 선임 -->
+    <section class="screen screen--manager" data-screen="manager">
+      <div class="stage-head">
+        <div>
+          <span class="stage-kicker">STEP 2 / 3</span>
+          <h2 class="stage-title">11인 스쿼드 확정</h2>
+        </div>
+        <div class="rating-badge">
+          <span class="rating-badge-label">TEAM RATING</span>
+          <span class="rating-badge-value" id="teamRatingBig">--</span>
+        </div>
+      </div>
+      <p class="stage-sub">OVR이 공개됐습니다. 우리 팀을 이끌 명장을 선임하세요.</p>
+
+      <div class="pitch-wrap" id="confirmedPitch"></div>
+
+      <h3 class="section-label">🎩 명장 후보 <span class="muted">· 무작위 3인</span></h3>
+      <div class="manager-grid" id="managerGrid"></div>
+    </section>
+
+    <!-- ====================================== 4) 시즌 시뮬레이션 & 결과 -->
+    <section class="screen screen--season" data-screen="season">
+      <div id="seasonResult"></div>
+    </section>
+
+    <!-- 명예의 전당 / 패치 -->
+    <section class="screen screen--hall" data-screen="hall">
+      <div class="stage-head"><h2 class="stage-title">🏛️ 명예의 전당</h2></div>
+      <div id="hallBody"></div>
+    </section>
+
+    <section class="screen screen--patch" data-screen="patch">
+      <div class="stage-head"><h2 class="stage-title">📜 패치 내역</h2></div>
+      <div class="patch-notes" id="patchNotes"></div>
+      <button class="btn btn--ghost" data-nav="home">← 홈으로</button>
+    </section>
+
+  </main>
+
+  <footer class="app-footer">
+    <span>PERFECT SQUAD — World Cup Draft Simulator</span>
+    <span class="muted">v0.4 · 전 대회 출전국 192팀</span>
+  </footer>
+
+  <!-- 상세 로그 모달 -->
+  <div class="modal" id="logModal" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>📊 상세 시즌 로그</h3>
+        <button class="modal-close" data-close-modal>✕</button>
+      </div>
+      <div class="modal-body" id="logBody"></div>
+    </div>
+  </div>
+
+  <script src="data/teams.js"></script>
+  <script src="data/managers.js"></script>
+  <script src="js/draft.js"></script>
+  <script src="js/season.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
