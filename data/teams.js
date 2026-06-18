@@ -509,7 +509,7 @@ window.TEAMS = [
     ]
   },
   {
-    "id": "2002-KOR", "country": "대한민국", "countryCode": "KOR", "flag": "🇰🇷", "year": 2002, "result": "4강",
+    "id": "2002-KOR", "country": "대한민국", "countryCode": "KOR", "flag": "🇰🇷", "year": 2002, "result": "4위",
     "players": [
       { "name": "이운재", "position": "GK", "ovr": 78 },
       { "name": "송종국", "position": "DF", "ovr": 76 },

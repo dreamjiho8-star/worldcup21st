@@ -12,7 +12,9 @@ window.Draft = (function () {
   /* ---------------------------------------------------------- 튜닝 상수 */
   const DRAFT_CONFIG = {
     SQUAD_SIZE: 11,                 // 완성에 필요한 총 인원
-    REROLLS_PER_PICK: 1,            // 픽당 통합 리롤 가능 횟수
+    TOTAL_REROLLS: 3,               // 게임 전체 통합 리롤 총 횟수 (픽당 X, 누적 소진)
+    // 드래프트 풀: 그 대회 8강 이상 진출팀만 (8강/4위/3위/준우승/우승)
+    QUALIFYING_RESULTS: ["우승", "준우승", "3위", "4위", "8강"],
     // 4-3-3 포지션 정원 (슬롯 라벨 포함)
     POSITION_SLOTS: {
       GK: { cap: 1, labels: ["GK"] },
@@ -29,12 +31,19 @@ window.Draft = (function () {
     excluded: [],       // 영구 제외된 팀 id (이미 노출/소비된 조합)
     currentTeam: null,  // 현재 휠에 뜬 팀
     roster: {},         // { GK:[], DF:[], MF:[], FW:[] } → 영입된 선수(확장형)
-    rerollsLeft: DRAFT_CONFIG.REROLLS_PER_PICK,
+    rerollsLeft: DRAFT_CONFIG.TOTAL_REROLLS,
   };
 
   /* ----------------------------------------------------------- 유틸 */
   function teamById(id) {
     return window.TEAMS.find(function (t) { return t.id === id; });
+  }
+
+  // 드래프트 가능한 팀(8강 이상 진출) id 목록
+  function qualifyingIds() {
+    return window.TEAMS
+      .filter(function (t) { return DRAFT_CONFIG.QUALIFYING_RESULTS.indexOf(t.result) !== -1; })
+      .map(function (t) { return t.id; });
   }
 
   function randItem(arr) {
@@ -57,22 +66,20 @@ window.Draft = (function () {
 
   /* ----------------------------------------------------------- 생명주기 */
   function reset() {
-    state.available = window.TEAMS.map(function (t) { return t.id; });
+    state.available = qualifyingIds();
     state.excluded = [];
     state.currentTeam = null;
     state.roster = { GK: [], DF: [], MF: [], FW: [] };
-    state.rerollsLeft = DRAFT_CONFIG.REROLLS_PER_PICK;
+    state.rerollsLeft = DRAFT_CONFIG.TOTAL_REROLLS;
   }
 
   /* 휠에서 새 (국가+연도) 조합 1개를 뽑는다. 뽑힌 조합은 즉시 영구 제외. */
   function drawTeam() {
-    // 풀 소진 시: 현재 팀을 제외한 전체에서 재시드 (소프트락 방지용 안전망).
-    //  전 대회 출전국(192팀)이 모두 수록돼 정상 플레이에선 발동하지 않는다.
+    // 풀 소진 시: 현재 팀을 제외한 8강+ 풀에서 재시드 (소프트락 방지용 안전망).
+    //  8강 이상 진출팀(48개)이 11픽+리롤보다 충분히 많아 정상 플레이에선 발동하지 않는다.
     if (state.available.length === 0) {
       const curId = state.currentTeam ? state.currentTeam.id : null;
-      state.available = window.TEAMS
-        .map(function (t) { return t.id; })
-        .filter(function (id) { return id !== curId; });
+      state.available = qualifyingIds().filter(function (id) { return id !== curId; });
       state.excluded = curId ? [curId] : [];
     }
 
@@ -115,9 +122,8 @@ window.Draft = (function () {
     return full;
   }
 
-  // 픽 확정 후: 다음 픽 준비 (리롤 충전 + 새 조합 추첨). 완성 시엔 추첨 안 함.
+  // 픽 확정 후: 다음 픽 준비 (새 조합 추첨). 리롤은 게임 전체 공용이라 충전하지 않음.
   function advance() {
-    state.rerollsLeft = DRAFT_CONFIG.REROLLS_PER_PICK;
     if (isComplete()) return null;
     return drawTeam();
   }

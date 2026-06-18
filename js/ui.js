@@ -112,7 +112,9 @@
     renderWheel(st.currentTeam, opts.spin);
     renderCandidates(st.currentTeam);
     renderRosterPanel();
-    $("#rerollBtn").disabled = st.rerollsLeft <= 0 || st.complete;
+    const rb = $("#rerollBtn");
+    rb.disabled = st.rerollsLeft <= 0 || st.complete;
+    rb.textContent = "🎲 통합 리롤 (" + st.rerollsLeft + ")";
   }
 
   function renderWheel(team, spin) {
@@ -186,9 +188,9 @@
 
   function handleReroll() {
     const t = Draft.reroll();
-    if (!t) { toast("이번 픽 리롤을 모두 사용했습니다."); return; }
-    toast("🎲 새 조합: " + t.year + " " + t.country);
+    if (!t) { toast("통합 리롤을 모두 사용했습니다 (게임당 3회)."); return; }
     renderDraft({ spin: true });
+    toast("🎲 " + t.year + " " + t.country + " · 리롤 " + Draft.getState().rerollsLeft + "회 남음");
   }
 
   /* =====================================================================
