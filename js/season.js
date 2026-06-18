@@ -16,6 +16,7 @@ window.Season = (function () {
     /* 라이벌 팀 구성 — 내 팀 포함 총 16팀 → 16강 토너먼트 */
     RIVAL_TEAM_COUNT: 15,
     RIVAL_JITTER: 2,
+    RIVAL_RATING_BONUS: 1,    // 라이벌 전력 보정 = 난이도(우승 확률) 노브. ↑일수록 어려움
 
     /* 토너먼트 단계 */
     GROUP_ROUNDS: 6,
@@ -54,30 +55,23 @@ window.Season = (function () {
   }
 
   /* ====================================================================
-   * 라이벌 풀 — 역대 강팀 기반 템플릿 (여기서 무작위 샘플)
+   * 라이벌 풀 — 드래프트와 동일 유니버스에서 생성
+   *   = 21세기 월드컵(2002~2022) 8강 이상 진출팀.
+   *   각 팀 레이팅 = 주전 11명 OVR 평균. (window.TEAMS 기반, 1회 캐시)
    * ================================================================== */
-  const RIVAL_POOL = [
-    { name: "1970 브라질",   flag: "🇧🇷", code: "BRA", rating: 89 },
-    { name: "1982 브라질",   flag: "🇧🇷", code: "BRA", rating: 86 },
-    { name: "1994 브라질",   flag: "🇧🇷", code: "BRA", rating: 85 },
-    { name: "1958 브라질",   flag: "🇧🇷", code: "BRA", rating: 85 },
-    { name: "1986 아르헨티나", flag: "🇦🇷", code: "ARG", rating: 87 },
-    { name: "1978 아르헨티나", flag: "🇦🇷", code: "ARG", rating: 82 },
-    { name: "1974 네덜란드",  flag: "🇳🇱", code: "NED", rating: 86 },
-    { name: "1988 네덜란드",  flag: "🇳🇱", code: "NED", rating: 85 },
-    { name: "1998 프랑스",   flag: "🇫🇷", code: "FRA", rating: 86 },
-    { name: "1990 서독",     flag: "🇩🇪", code: "GER", rating: 84 },
-    { name: "2014 독일",     flag: "🇩🇪", code: "GER", rating: 87 },
-    { name: "2010 스페인",    flag: "🇪🇸", code: "ESP", rating: 86 },
-    { name: "2006 이탈리아",  flag: "🇮🇹", code: "ITA", rating: 84 },
-    { name: "1966 잉글랜드",  flag: "🇬🇧", code: "ENG", rating: 83 },
-    { name: "2018 크로아티아", flag: "🇭🇷", code: "CRO", rating: 81 },
-    { name: "2002 대한민국",  flag: "🇰🇷", code: "KOR", rating: 80 },
-    { name: "2022 모로코",   flag: "🇲🇦", code: "MAR", rating: 80 },
-    { name: "1992 덴마크",   flag: "🇩🇰", code: "DEN", rating: 79 },
-    { name: "2004 그리스",   flag: "🇬🇷", code: "GRE", rating: 78 },
-    { name: "1996 체코",     flag: "🇨🇿", code: "CZE", rating: 78 },
-  ];
+  let _rivalPool = null;
+  function rivalPool() {
+    if (_rivalPool) return _rivalPool;
+    const QUAL = (window.Draft && window.Draft.CONFIG && window.Draft.CONFIG.QUALIFYING_RESULTS)
+      || ["우승", "준우승", "3위", "4위", "8강"];
+    _rivalPool = (window.TEAMS || [])
+      .filter(function (t) { return QUAL.indexOf(t.result) !== -1; })
+      .map(function (t) {
+        const avg = t.players.reduce(function (a, p) { return a + p.ovr; }, 0) / t.players.length;
+        return { name: t.year + " " + t.country, flag: t.flag, code: t.countryCode, rating: Math.round(avg) };
+      });
+    return _rivalPool;
+  }
 
   /* ====================================================================
    * 감독 특성 → 정규화된 효과 객체
@@ -122,9 +116,9 @@ window.Season = (function () {
    * ================================================================== */
   function buildRivals() {
     const C = SEASON_CONFIG;
-    const chosen = shuffle(RIVAL_POOL).slice(0, C.RIVAL_TEAM_COUNT);
+    const chosen = shuffle(rivalPool()).slice(0, C.RIVAL_TEAM_COUNT);
     return chosen.map(function (r, i) {
-      const rating = r.rating + rndInt(-C.RIVAL_JITTER, C.RIVAL_JITTER);
+      const rating = r.rating + C.RIVAL_RATING_BONUS + rndInt(-C.RIVAL_JITTER, C.RIVAL_JITTER);
       return {
         id: "rival-" + i, name: r.name, flag: r.flag, code: r.code,
         rating: rating, isMe: false, form: 0, stageBonus: 0,
@@ -422,7 +416,7 @@ window.Season = (function () {
 
   return {
     CONFIG: SEASON_CONFIG,
-    RIVAL_POOL: RIVAL_POOL,
+    rivalPool: rivalPool,
     managerEffect: managerEffect,
     effectiveOvr: effectiveOvr,
     teamRating: teamRating,

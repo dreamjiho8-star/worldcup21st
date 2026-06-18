@@ -632,6 +632,8 @@
       "드래프트 풀을 각 대회 8강 이상 진출팀(48팀)으로 제한.",
       "통합 리롤을 게임 전체 3회 누적으로 변경 (남은 횟수 버튼 표시).",
       "감독 시스템을 국가 버프 → 전술 특성으로 재설계: 토탈/공격/수비/중원/빅매치/체력관리/승부사/정신력.",
+      "시즌 라이벌 풀도 드래프트와 동일 기준(2002~2022 월드컵 8강+ 팀)으로 통일, 레이팅은 팀 평균 OVR 기반.",
+      "난이도(우승 확률) 조정: 잘 뽑은 팀+좋은 감독 우승 ~11%, 8강·4강은 흔하게 (RIVAL_RATING_BONUS로 튜닝).",
     ] },
     { ver: "v0.4", title: "전 대회 출전국 데이터", items: [
       "2002·2006·2010·2014·2018·2022 월드컵 출전국 전체 수록 — 총 192팀, 2,112명.",
@@ -694,7 +696,7 @@
     bindGlobalNav();
     renderPatchNotes();
     showScreen("home");
-    console.log("PERFECT SQUAD v0.5 — 팀 " + window.TEAMS.length + "개 / 감독 " + window.MANAGERS.length + "명 / 라이벌 풀 " + window.Season.RIVAL_POOL.length + "개");
+    console.log("PERFECT SQUAD v0.5 — 팀 " + window.TEAMS.length + "개 / 감독 " + window.MANAGERS.length + "명 / 라이벌 풀 " + window.Season.rivalPool().length + "개(8강+)");
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
